@@ -1,0 +1,24 @@
+name: Hourly office heartbeat
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  id-token: write
+concurrency:
+  group: hourly-office-heartbeat
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Run authorized zero-cost office heartbeat
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Ephemeral workload identity; no permanent credential or business data.
+          response=$(printf 'header = "Authorization: Bearer %s"\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" | curl --config - --fail --silent --show-error --max-time 12 "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapp.globaltradephoenix.com%2Foffice-hourly")
+          jwt=$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')
+          echo "::add-mask::$jwt"
+          printf 'header = "Authorization: Bearer %s"\n' "$jwt" | curl --config - --fail --silent --show-error --output /dev/null --max-time 40 --request POST https://app.globaltradephoenix.com/api/office-scheduler/tick
